@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EduBoard UNO — Demo EduWit</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif}main{width:min(1120px,92vw);margin:2rem auto}h1,h2,p{margin:0 0 .7rem}h1{font-size:clamp(1.9rem,5vw,3.3rem);line-height:1.12}h2{font-size:1.15rem}button,input,select{font:inherit}button,select{cursor:pointer}button:disabled{cursor:default;opacity:.55}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #e36a36;outline-offset:3px}.notice{font-size:.86rem;margin-bottom:1.2rem}.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}.panel{min-width:0}pre{overflow:auto}canvas{max-width:100%;height:auto}
+body{background:#f8f4eb;color:#27213e}.notice{color:#635876}.workspace{display:grid;grid-template-columns:1.2fr 2fr 1.35fr;gap:1rem}.panel{background:#fffdf8;border:1px solid #ded6e8;border-radius:18px;padding:1.1rem}.modes{margin:1rem 0}.block{display:block;background:#eee6fd;color:#3b2167;width:100%;text-align:left;margin:.45rem 0;border:0;border-left:5px solid #8054c6;border-radius:8px;padding:.55rem}.block[data-kind="wait"]{background:#fbeac8;border-color:#b47410;color:#643d00}.block[data-kind="beep"]{background:#dff4e9;border-color:#247957;color:#164a39}button,select{border:1px solid #b9a8cf;background:white;color:#302342;border-radius:8px;padding:.4rem .65rem}.primary{background:#573591;color:white;border-color:#573591}ol{padding-left:1.25rem}.instruction{display:flex;align-items:center;gap:.25rem}.instruction .block{flex:1;margin:.3rem 0}.instruction button{padding:.1rem .35rem}.active{outline:3px solid #a15306}.device{padding:1rem;border-radius:14px;background:#184a43;color:white;margin-bottom:.75rem}.led{display:inline-block;width:.9em;height:.9em;border-radius:50%;background:#668780;margin-right:.35em}.led.on{background:#ffd55a;box-shadow:0 0 14px #ffd55a}@media(max-width:850px){.workspace{grid-template-columns:1fr 1.6fr}.preview{grid-column:1/-1}}@media(max-width:560px){.workspace{grid-template-columns:1fr}}
+
+</style>
+<main>
+<h1>EduBoard UNO</h1>
+<p class="notice">Demo de portafolio con información limitada · Placa virtual para practicar con bloques.</p>
+<div class="row modes"><label for="mode">Modo de práctica</label><select id="mode"><option value="live">En vivo</option><option value="load">Cargar</option></select><span id="hint">Ejecuta la secuencia desde el editor.</span></div>
+<div class="workspace">
+<section class="panel"><h2>Bloques disponibles</h2><div id="palette"></div></section>
+<section class="panel"><h2>Mi programa</h2><label for="event">Evento</label> <select id="event"><option value="start">Al encender</option><option value="button">Al presionar el botón</option></select>
+<ol id="program"></ol><div class="row"><button id="run" class="primary">Ejecutar</button><button id="stop" disabled>Detener</button><button id="clear">Limpiar</button></div></section>
+<section class="panel preview"><h2>Placa virtual</h2><div class="device"><p><span class="led" id="lamp"></span><span id="led">LED1 apagado</span></p><p id="sound">Zumbador en silencio</p><button id="power">Encender</button> <button id="trigger">Pulsar botón</button></div><p id="state" role="status">Agrega bloques o prueba el programa inicial.</p></section>
+</div></main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+const names={on:'Encender LED1',wait:'Esperar 600 ms',off:'Apagar LED1',beep:'Activar zumbador'};
+let blocks=['on','wait','off'], loaded=null, running=false, generation=0;
+for(const [kind,name] of Object.entries(names)){
+ const button=document.createElement('button');button.type='button';button.className='block';button.dataset.kind=kind;button.textContent=name;
+ button.onclick=()=>{if(!running&&blocks.length<20){blocks.push(kind);draw()}};
+ $('palette').append(button);
+}
+function draw(){
+ $('program').replaceChildren(...blocks.map((kind,index)=>{
+  const li=document.createElement('li'),row=document.createElement('div'),label=document.createElement('span');
+  row.className='instruction';label.className='block';label.dataset.kind=kind;label.textContent=names[kind];row.append(label);
+  for(const [icon,description,action,disabled] of [
+   ['↑','Subir',()=>{[blocks[index-1],blocks[index]]=[blocks[index],blocks[index-1]]},index===0],
+   ['×','Quitar',()=>blocks.splice(index,1),false]
+  ]){
+   const button=document.createElement('button');button.textContent=icon;button.setAttribute('aria-label',description+' bloque '+(index+1));button.disabled=disabled||running;button.onclick=()=>{action();draw()};row.append(button);
+  }
+  li.append(row);return li;
+ }));
+ $('run').disabled=running||blocks.length===0;
+ $('stop').disabled=!running;
+ $('clear').disabled=running||blocks.length===0;
+ $('palette').querySelectorAll('button').forEach(button=>{button.disabled=running||blocks.length>=20});
+ $('mode').disabled=$('event').disabled=running;
+ $('power').disabled=$('trigger').disabled=running||$('mode').value!=='load'||!loaded;
+}
+function outputs(on=false){
+ $('lamp').classList.toggle('on',on);$('led').textContent=on?'LED1 encendido':'LED1 apagado';$('sound').textContent='Zumbador en silencio';
+}
+async function execute(program, highlight){
+ const id=++generation;running=true;outputs();draw();$('state').textContent='Ejecutando programa';
+ for(const [index,kind] of program.entries()){
+  if(id!==generation)return;
+  const item=highlight?$('program').children[index]:null;item?.classList.add('active');
+  if(kind==='on'||kind==='off')outputs(kind==='on');
+  if(kind==='beep')$('sound').textContent='Zumbador activo';
+  await new Promise(resolve=>setTimeout(resolve,kind==='wait'?600:400));
+  if(id!==generation)return;
+  if(kind==='beep')$('sound').textContent='Zumbador en silencio';
+  item?.classList.remove('active');
+ }
+ running=false;draw();$('state').textContent='Programa finalizado';
+}
+$('mode').onchange=()=>{
+ const load=$('mode').value==='load';
+ $('run').textContent=load?'Cargar en la placa':'Ejecutar';
+ $('hint').textContent=load?'Guarda la secuencia en la placa virtual y activa su evento.':'Ejecuta la secuencia desde el editor.';
+ $('state').textContent=load&&loaded?'La placa conserva el último programa cargado.':'Modo de práctica seleccionado.';draw();
+};
+$('run').onclick=()=>{
+ if($('mode').value==='live'){execute([...blocks],true);return}
+ loaded={event:$('event').value,blocks:[...blocks]};draw();$('state').textContent=loaded.event==='start'?'Programa cargado. Selecciona Encender.':'Programa cargado. Selecciona Pulsar botón.';
+};
+function activate(event){if(loaded?.event===event)execute(loaded.blocks,false);else $('state').textContent='El programa espera el otro evento.'}
+$('power').onclick=()=>activate('start');
+$('trigger').onclick=()=>activate('button');
+$('stop').onclick=()=>{generation++;running=false;outputs();draw();$('state').textContent='Programa detenido'};
+$('clear').onclick=()=>{blocks=[];outputs();draw();$('state').textContent='Programa vacío'};
+draw();
+</script>
+</html>
